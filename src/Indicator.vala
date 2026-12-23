@@ -11,6 +11,12 @@ public class Agents.Indicator : Wingpanel.Indicator {
     private Gtk.Image? icon = null;
     private PopoverWidget? popover_widget = null;
     private unowned Sessions sessions;
+    private GLib.Settings? ai_settings = null;
+
+    // AI off: the indicator is never shown. A missing schema counts as on.
+    private bool ai_enabled () {
+        return ai_settings == null || ai_settings.get_boolean ("enabled");
+    }
 
     public Indicator () {
         GLib.Intl.bindtextdomain (GETTEXT_PACKAGE, LOCALEDIR);
@@ -21,8 +27,13 @@ public class Agents.Indicator : Wingpanel.Indicator {
 
     construct {
         sessions = Sessions.get_default ();
+        var source = SettingsSchemaSource.get_default ();
+        if (source != null && source.lookup ("com.oculusdesktop.ai", true) != null) {
+            ai_settings = new GLib.Settings ("com.oculusdesktop.ai");
+            ai_settings.changed["enabled"].connect (update);
+        }
         sessions.changed.connect (update);
-        visible = sessions.list.length > 0;
+        visible = ai_enabled () && sessions.list.length > 0;
     }
 
     public override Gtk.Widget get_display_widget () {
@@ -51,7 +62,7 @@ public class Agents.Indicator : Wingpanel.Indicator {
 
     private void update () {
         var count = sessions.list.length;
-        visible = count > 0;
+        visible = ai_enabled () && count > 0;
         if (icon == null) return;
 
         var unattended = false;
