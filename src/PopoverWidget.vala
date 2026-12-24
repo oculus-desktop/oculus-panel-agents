@@ -12,12 +12,15 @@ public class Agents.PopoverWidget : Gtk.Box {
     construct {
         sessions = Sessions.get_default ();
 
-        list_box = new Gtk.Box (VERTICAL, 12);
-
-        var settings_button = new Gtk.Button.with_label (_("Agent Settings…")) {
-            halign = START
+        list_box = new Gtk.Box (VERTICAL, 12) {
+            margin_start = 12,
+            margin_end = 12
         };
-        settings_button.add_css_class (Granite.STYLE_CLASS_FLAT);
+
+        var settings_button = new Wingpanel.PopoverMenuItem () {
+            text = _("Agent Settings…"),
+            margin_bottom = 3
+        };
         settings_button.clicked.connect (() => {
             try {
                 AppInfo.launch_default_for_uri ("settings://system/ai", null);
@@ -30,12 +33,10 @@ public class Agents.PopoverWidget : Gtk.Box {
         orientation = VERTICAL;
         spacing = 6;
         margin_top = 12;
-        margin_bottom = 6;
-        margin_start = 12;
-        margin_end = 12;
+        margin_bottom = 0;
         width_request = 280;
         append (list_box);
-        append (new Gtk.Separator (HORIZONTAL));
+        append (new Gtk.Separator (HORIZONTAL) { margin_top = 3 });
         append (settings_button);
 
         sessions.changed.connect (update);
