@@ -1,3 +1,6 @@
+[CCode (cname = "g_assert_cmpint", cheader_filename = "glib.h")]
+extern void assert_cmpint64 (int64 n1, CompareOperator cmp, int64 n2);
+
 delegate bool Condition ();
 
 string home;
@@ -5,7 +8,7 @@ string home;
 void wait_until (Condition condition) {
     var deadline = get_monotonic_time () + 15 * TimeSpan.SECOND;
     while (!condition ()) {
-        assert (get_monotonic_time () < deadline);
+        assert_cmpint64 (get_monotonic_time (), CompareOperator.LT, deadline);
         if (!MainContext.default ().iteration (false)) {
             Thread.usleep (2000);
         }
