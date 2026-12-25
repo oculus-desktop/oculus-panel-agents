@@ -1,0 +1,9 @@
+<!-- Just the keys the indicator uses, so that the test does not depend on what is installed -->
+<schemalist>
+  <schema id="com.oculusdesktop.ai" path="/com/oculusdesktop/ai/">
+    <key name="enabled" type="b"><default>true</default></key>
+  </schema>
+  <schema id="com.oculusdesktop.agent" path="/com/oculusdesktop/agent/">
+    <key name="default-agent" type="s"><default>'codex'</default></key>
+  </schema>
+</schemalist>

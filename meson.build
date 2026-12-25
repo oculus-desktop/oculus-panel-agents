@@ -26,26 +26,33 @@ config_file = configure_file(
     configuration: config_data
 )
 
-shared_module(
-    meson.project_name(),
+indicator_sources = files(
     'src/Indicator.vala',
     'src/Sessions.vala',
     'src/Agents.vala',
-    'src/PopoverWidget.vala',
+    'src/PopoverWidget.vala'
+)
+
+plug_deps = [
+    dependency('glib-2.0'),
+    dependency('gio-2.0'),
+    dependency('gobject-2.0'),
+    dependency('json-glib-1.0'),
+    dependency('granite-7'),
+    dependency('gtk4', version: '>= 4.22'),
+    meson.get_compiler('c').find_library('m', required: false),
+    meson.get_compiler('vala').find_library('posix'),
+    wingpanel_dep
+]
+
+shared_module(
+    meson.project_name(),
+    indicator_sources,
     config_file,
-    dependencies: [
-        dependency('glib-2.0'),
-        dependency('gio-2.0'),
-        dependency('gobject-2.0'),
-        dependency('json-glib-1.0'),
-        dependency('granite-7'),
-        dependency('gtk4', version: '>= 4.22'),
-        meson.get_compiler('c').find_library('m', required: false),
-        meson.get_compiler('vala').find_library('posix'),
-        wingpanel_dep
-    ],
+    dependencies: plug_deps,
     install: true,
     install_dir : wingpanel_indicatorsdir
 )
 
 subdir('data')
+subdir('tests')
