@@ -30,6 +30,7 @@ shared_module(
     meson.project_name(),
     'src/Indicator.vala',
     'src/Sessions.vala',
+    'src/Agents.vala',
     'src/PopoverWidget.vala',
     config_file,
     dependencies: [
@@ -39,6 +40,7 @@ shared_module(
         dependency('json-glib-1.0'),
         dependency('granite-7'),
         dependency('gtk4', version: '>= 4.22'),
+        meson.get_compiler('c').find_library('m', required: false),
         meson.get_compiler('vala').find_library('posix'),
         wingpanel_dep
     ],

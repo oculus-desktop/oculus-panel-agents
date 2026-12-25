@@ -4,13 +4,14 @@
  */
 
 /**
- * Panel indicator for coding agents started with oculus-agent. Shown while at least one runs, so it is clear when an
- * agent is working on the computer, above all one that runs without asking.
+ * Panel indicator for the coding agents: their usage limits, which one is the default, and the sessions started with
+ * oculus-agent. Shown while AI is on and an agent is installed.
  */
 public class Agents.Indicator : Wingpanel.Indicator {
     private Gtk.Image? icon = null;
     private PopoverWidget? popover_widget = null;
     private unowned Sessions sessions;
+    private unowned Catalog catalog;
     private GLib.Settings? ai_settings = null;
 
     // AI off: the indicator is never shown. A missing schema counts as on.
@@ -27,13 +28,21 @@ public class Agents.Indicator : Wingpanel.Indicator {
 
     construct {
         sessions = Sessions.get_default ();
+        catalog = Catalog.get_default ();
         var source = SettingsSchemaSource.get_default ();
         if (source != null && source.lookup ("com.oculusdesktop.ai", true) != null) {
             ai_settings = new GLib.Settings ("com.oculusdesktop.ai");
-            ai_settings.changed["enabled"].connect (update);
+            ai_settings.changed["enabled"].connect (() => {
+                catalog.set_enabled (ai_enabled ());
+                update ();
+            });
         }
         sessions.changed.connect (update);
-        visible = ai_enabled () && sessions.list.length > 0;
+        catalog.changed.connect (update);
+        catalog.default_changed.connect (update);
+        visible = false;
+        catalog.set_enabled (ai_enabled ());
+        update ();
     }
 
     public override Gtk.Widget get_display_widget () {
@@ -56,19 +65,31 @@ public class Agents.Indicator : Wingpanel.Indicator {
 
     public override void opened () {
         sessions.reload ();
+        catalog.refresh_installed.begin ();
+        catalog.refresh_usage.begin ();
     }
 
     public override void closed () {}
 
     private void update () {
         var count = sessions.list.length;
-        visible = ai_enabled () && count > 0;
+        // A running session means an agent is installed, even before the list has been read
+        visible = ai_enabled () && (catalog.installed.length > 0 || count > 0);
         if (icon == null) return;
 
         var unattended = false;
-        foreach (var s in sessions.list.data) unattended = unattended || s.unattended;
-        if (unattended) icon.add_css_class (Granite.CssClass.WARNING); else icon.remove_css_class (Granite.CssClass.WARNING);
-        icon.tooltip_text = ngettext ("%d coding agent running", "%d coding agents running", count).printf (count);
+        for (int i = 0; i < sessions.list.length; i++) unattended = unattended || sessions.list[i].unattended;
+        if (unattended || catalog.nearly_used ()) {
+            icon.add_css_class (Granite.CssClass.WARNING);
+        } else {
+            icon.remove_css_class (Granite.CssClass.WARNING);
+        }
+
+        string[] lines = {};
+        var chosen = catalog.find (catalog.default_agent);
+        if (chosen != null) lines += _("Default agent: %s").printf (chosen.name);
+        if (count > 0) lines += ngettext ("%d coding agent running", "%d coding agents running", count).printf (count);
+        icon.tooltip_text = lines.length > 0 ? string.joinv ("\n", lines) : _("Coding agents");
     }
 }
 

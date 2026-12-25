@@ -8,9 +8,9 @@
 
   <icon type="stock">oculus-agent</icon>
   <name>Coding Agents Indicator</name>
-  <summary>See running coding agents and stop them from the panel</summary>
+  <summary>See your coding agents, their usage limits and running sessions from the panel</summary>
   <description>
-    <p>Shows in the panel while a coding agent started with oculus-agent is running, with a list of sessions, whether each runs without asking, and a button to stop it.</p>
+    <p>Shows in the panel while a coding agent is installed, with how much of its usage limits each has used, the choice of default agent, and the running sessions with a button to stop each.</p>
   </description>
 
   <url type="bugtracker">https://github.com/oculus-desktop/os-image/issues</url>
