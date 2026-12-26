@@ -168,11 +168,6 @@ void test_sessions () {
 void test_sessions_alone () {
     Environment.set_variable ("OCULUS_AGENT_PROGRAM", "false", true);
     test_sessions ();
-    // Let the listing that failed finish before the next test asks again
-    var until = get_monotonic_time () + 500 * TimeSpan.MILLISECOND;
-    wait_until (() => get_monotonic_time () > until);
-    Agents.Catalog.get_default ().set_enabled (false);
-    Environment.set_variable ("OCULUS_AGENT_PROGRAM", Path.build_filename (home, "agent"), true);
 }
 
 void test_agents () {
@@ -247,6 +242,75 @@ void test_agents () {
     wait_until (() => indicator.visible && catalog.installed.length == 2);
 }
 
+/*
+ * One codex installed, its usage known, no sessions and the default settings. The indicator's session list and catalog
+ * last as long as the process, so afterwards the catalog is switched off and reads everything again in the next case.
+ */
+class AgentsCase {
+    private TestFunc body;
+
+    public AgentsCase (owned TestFunc body) {
+        this.body = (owned) body;
+    }
+
+    public void set_up (void* fixture) {
+        write_file ("installed.json", "[{\"id\":\"codex\",\"name\":\"Codex\"}]");
+        write_usage ();
+        write_file ("agent", "#!/bin/sh\ncat \"$HOME/${1#--}.json\"\n", 0700);
+        Environment.set_variable ("OCULUS_AGENT_PROGRAM", Path.build_filename (home, "agent"), true);
+        new Settings ("com.oculusdesktop.agent").reset ("default-agent");
+        new Settings ("com.oculusdesktop.ai").reset ("enabled");
+    }
+
+    public void run (void* fixture) {
+        body ();
+    }
+
+    public void tear_down (void* fixture) {
+        // Let a listing still running finish before the next case asks again
+        var until = get_monotonic_time () + 500 * TimeSpan.MILLISECOND;
+        wait_until (() => get_monotonic_time () > until);
+        Agents.Catalog.get_default ().set_enabled (false);
+        foreach (unowned var name in new string[] { "installed.json", "usage.json", "agent", ".local/bin/claude",
+                                                   "run/oculus-agent/one.json", "run/oculus-agent/two.json",
+                                                   "run/oculus-agent/bad.json", "run/oculus-agent/notes.txt" }) {
+            FileUtils.unlink (Path.build_filename (home, name));
+        }
+        Agents.Sessions.get_default ().reload ();
+    }
+}
+
+/* Kept for the whole process and only stopped: disposing of a TestDBus waits half a minute for the shared connections */
+TestDBus test_bus;
+
+/* A session bus of the test's own, and no system bus, as nothing here uses one. Up before GTK starts, as the bus's
+ * watcher must not inherit its drivers; up () clears the display, which GTK needs. */
+void start_bus () {
+    string[] kept = { "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR" };
+    string?[] values = {};
+    foreach (unowned var name in kept) {
+        values += Environment.get_variable (name);
+    }
+    test_bus = new TestDBus (TestDBusFlags.NONE);
+    test_bus.up ();
+    for (var i = 0; i < kept.length; i++) {
+        if (values[i] != null) {
+            Environment.set_variable (kept[i], values[i], true);
+        }
+    }
+    Environment.set_variable ("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent", true);
+}
+
+/* Stopping the bus closes the shared connections, which must not end the process first */
+void stop_bus () {
+    try {
+        Bus.get_sync (BusType.SESSION).exit_on_close = false;
+    } catch (IOError e) {
+        error (e.message);
+    }
+    test_bus.stop ();
+}
+
 int main (string[] args) {
     try {
         home = DirUtils.make_tmp ("agents-test-XXXXXX");
@@ -259,18 +323,28 @@ int main (string[] args) {
     Environment.set_variable ("XDG_RUNTIME_DIR", Path.build_filename (home, "run"), true);
     Environment.set_variable ("MISE_DATA_DIR", Path.build_filename (home, "mise"), true);
     DirUtils.create_with_parents (Path.build_filename (home, ".local", "bin"), 0700);
-    write_file ("installed.json", "[{\"id\":\"codex\",\"name\":\"Codex\"}]");
-    write_usage ();
-    write_file ("agent", "#!/bin/sh\ncat \"$HOME/${1#--}.json\"\n", 0700);
-    Environment.set_variable ("OCULUS_AGENT_PROGRAM", Path.build_filename (home, "agent"), true);
 
-    Test.init (ref args);
-    Log.set_always_fatal (LogLevelFlags.LEVEL_ERROR | LogLevelFlags.LEVEL_CRITICAL);
-    if (!Gtk.init_check ()) {
+    if (Environment.find_program_in_path ("dbus-daemon") == null) {
         return 77;
     }
+    start_bus ();
+    if (!Gtk.init_check ()) {
+        stop_bus ();
+        return 77;
+    }
+    /* Before criticals are fatal: with no portal on the bus, Granite logs one while it looks for the style */
+    Granite.init ();
+    Test.init (ref args);
+    Log.set_always_fatal (LogLevelFlags.LEVEL_ERROR | LogLevelFlags.LEVEL_CRITICAL);
 
-    Test.add_func ("/indicator/sessions", test_sessions_alone);
-    Test.add_func ("/indicator/agents", test_agents);
-    return Test.run ();
+    var suite = new TestSuite ("indicator");
+    var sessions = new AgentsCase (test_sessions_alone);
+    suite.add (new TestCase ("sessions", sessions.set_up, sessions.run, sessions.tear_down));
+    var agents = new AgentsCase (test_agents);
+    suite.add (new TestCase ("agents", agents.set_up, agents.run, agents.tear_down));
+    TestSuite.get_root ().add_suite ((owned) suite);
+    var status = Test.run ();
+    stop_bus ();
+    Posix.system ("rm -rf '%s'".printf (home));
+    return status;
 }
